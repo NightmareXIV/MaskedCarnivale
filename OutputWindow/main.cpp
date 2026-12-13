@@ -167,11 +167,11 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _
 {
     const std::string captureId = lpCmdLine;
     if (captureId.size() != 32 || captureId.find_first_not_of("0123456789abcdef") != std::string::npos)
-        return EXIT_FAILURE;
+        return false;
 
     int shareMemType = OpenSharedMemory(&hMapFile, (unsigned char**)&outputWindowData, sizeof(OutputWindowSetup), "MaskedCarnivale-" + captureId);
     if (!shareMemType)
-        return EXIT_FAILURE;
+        return false;
     if(outputWindowData->width == 0)
         outputWindowData->Reset();
 
@@ -183,7 +183,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _
         auto name = L"Local\\MaskedCarnivale.Output." + std::to_wstring(i);
         titleSlot = CreateMutexW(nullptr, FALSE, name.c_str());
         if (!titleSlot)
-            return EXIT_FAILURE;
+            return false;
         if (GetLastError() != ERROR_ALREADY_EXISTS)
         {
             if (i > 1)

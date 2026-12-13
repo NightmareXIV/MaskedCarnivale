@@ -321,25 +321,26 @@ public unsafe class Plugin : IDalamudPlugin
         if (outputProcess is { HasExited: false })
             return;
 
-        var executable = Path.Combine(PluginInterface!.AssemblyLocation.DirectoryName!, "OutputWindow.exe");
-        if (!File.Exists(executable))
+        string OutputWindow = Path.Combine(PluginInterface!.AssemblyLocation.DirectoryName!, "outputwindow.exe");
+        if(File.Exists(OutputWindow))
         {
-            Log!.Error($"Could not find {executable}");
-            return;
+            outputProcess?.Dispose();
+            outputProcess = null;
+            outputWindowData->doClose = false;
+            try
+            {
+                outputProcess = Process.Start(OutputWindow, captureId);
+                if(outputProcess != null)
+                    Job.AddProcess(outputProcess);
+            }
+            catch(Exception e)
+            {
+                Log!.Error(e.ToString());
+            }
         }
-
-        outputProcess?.Dispose();
-        outputProcess = null;
-        outputWindowData->doClose = false;
-        try
+        else
         {
-            outputProcess = Process.Start(executable, captureId);
-            if (outputProcess != null)
-                Job.AddProcess(outputProcess);
-        }
-        catch (Exception e)
-        {
-            Log!.Error(e, "Could not start the capture window.");
+            Log!.Error($"Can not find 'outputwindow.exe' in directory {PluginInterface!.AssemblyLocation.DirectoryName!}");
         }
     }
 
