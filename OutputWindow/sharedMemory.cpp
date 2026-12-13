@@ -1,29 +1,12 @@
 #include "sharedMemory.h"
 
-int CreateSharedMemory(HANDLE *hMapFile, unsigned char **sharedBuffer, int bufferSize, std::string bufferName)
-{
-	// Shared Memory Initilization
-	*hMapFile = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, bufferSize, bufferName.c_str());
-	if(*hMapFile == NULL)
-    {
-		MessageBox(0, "Could not create shared memory", "Error", MB_OK);
-		return 0;
-	}
-	return 1 | MapSharedMemory(hMapFile, sharedBuffer, bufferSize);
-}
-
 int OpenSharedMemory(HANDLE *hMapFile, unsigned char **sharedBuffer, int bufferSize, std::string bufferName)
 {
-	*hMapFile = OpenFileMapping(FILE_MAP_ALL_ACCESS, FALSE, bufferName.c_str());
-	if(*hMapFile == NULL)
-    {
-        int retVal = CreateSharedMemory(hMapFile, sharedBuffer, bufferSize, bufferName);
-        if (retVal != 0)
-            return retVal;
-        MessageBox(0, "Could not open shared memory", "Error", MB_OK);
-        return 0;
-	}
-    return 2 | MapSharedMemory(hMapFile, sharedBuffer, bufferSize);
+	*hMapFile = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE, bufferName.c_str());
+	if (!*hMapFile)
+		return 0;
+	const int mapped = MapSharedMemory(hMapFile, sharedBuffer, bufferSize);
+	return mapped ? 2 | mapped : 0;
 }
 
 void CloseSharedMemory(HANDLE *hMapFile, unsigned char **sharedBuffer)
@@ -42,7 +25,8 @@ int MapSharedMemory(HANDLE *hMapFile, unsigned char **sharedBuffer, int bufferSi
 	if(*sharedBuffer == NULL)
     {
 		MessageBox(0, "Could not map shared memory", "Error", MB_OK);
-		CloseHandle(hMapFile);
+		CloseHandle(*hMapFile);
+		*hMapFile = nullptr;
         return 0;
 	}
 	return 4;
