@@ -126,6 +126,8 @@ public unsafe class Plugin : IDalamudPlugin
             t7 = false;
         }
     }
+    private readonly string captureId = Guid.NewGuid().ToString("N");
+    private Process? outputProcess;
     private SharedMemoryManager smm = new SharedMemoryManager();
     private int sharedBufferSize = 1024;
     private OutputWindowSetup* outputWindowData = null;
@@ -255,23 +257,17 @@ public unsafe class Plugin : IDalamudPlugin
     {
         Interop.InitializeFromAttributes(this);
 
-        hookManager.SetFunctionHandles(this);
-        hookManager.EnableFunctionHandles();
-
-
-        shareMemType = smm.OpenSharedMemory(sharedBufferSize, "DebugTextureOutputWindow");
-        if (shareMemType == 0)
+        shareMemType = smm.CreateSharedMemory(sharedBufferSize, "MaskedCarnivale-" + captureId);
+        if (smm.mmvAccessor == null)
         {
-            *outputWindowData = new OutputWindowSetup();
+            smm.CloseSharedMemory();
+            throw new InvalidOperationException("Could not create the capture window mapping.");
         }
-        else
-        {
-            byte* ptrAddress = null;
-            smm.mmvAccessor!.SafeMemoryMappedViewHandle.AcquirePointer(ref ptrAddress);
-            outputWindowData = (OutputWindowSetup*)ptrAddress;
-            if (outputWindowData->width == 0)
-                outputWindowData->Reset();
-        }
+
+        byte* ptrAddress = null;
+        smm.mmvAccessor.SafeMemoryMappedViewHandle.AcquirePointer(ref ptrAddress);
+        outputWindowData = (OutputWindowSetup*)ptrAddress;
+        outputWindowData->Reset();
 
         FFXIVClientStructs.FFXIV.Client.Graphics.Kernel.Device* ffxivDevice = FFXIVClientStructs.FFXIV.Client.Graphics.Kernel.Device.Instance();
         Device11 dxDevice11 = (Device11)(IntPtr)ffxivDevice->D3D11Forwarder;
@@ -288,6 +284,9 @@ public unsafe class Plugin : IDalamudPlugin
         CreateShaders(dxDevice11);
         CreateBuffers(dxDevice11, dxDevCon11);
         CreateTextures(dxDevice11, dxDevCon11);
+
+        hookManager.SetFunctionHandles(this);
+        hookManager.EnableFunctionHandles();
     }
 
     private void Destroy()
@@ -295,13 +294,16 @@ public unsafe class Plugin : IDalamudPlugin
         outputWindowData->isGameActive = 0;
         outputWindowData->doClose = true;
 
+        hookManager.DisableFunctionHandles();
+        hookManager.DisposeFunctionHandles();
+
+        DestroyTexturesShared();
         DestroyTextures();
         DestroyBuffers();
         DestroyShaders();
 
-        hookManager.DisableFunctionHandles();
-        hookManager.DisposeFunctionHandles();
-
+        outputProcess?.Dispose();
+        smm.mmvAccessor!.SafeMemoryMappedViewHandle.ReleasePointer();
         smm.CloseSharedMemory();
     }
 
@@ -316,20 +318,24 @@ public unsafe class Plugin : IDalamudPlugin
 
     private void Enable()
     {
+        if (outputProcess is { HasExited: false })
+            return;
+
         string OutputWindow = Path.Combine(PluginInterface!.AssemblyLocation.DirectoryName!, "outputwindow.exe");
         if(File.Exists(OutputWindow))
         {
-            var proc = Process.Start(OutputWindow);
-            if(proc != null)
+            outputProcess?.Dispose();
+            outputProcess = null;
+            outputWindowData->doClose = false;
+            try
             {
-                try
-                {
-                    Job.AddProcess(proc);
-                }
-                catch(Exception e)
-                {
-                    Log!.Error(e.ToString());
-                }
+                outputProcess = Process.Start(OutputWindow, captureId);
+                if(outputProcess != null)
+                    Job.AddProcess(outputProcess);
+            }
+            catch(Exception e)
+            {
+                Log!.Error(e.ToString());
             }
         }
         else

@@ -6,7 +6,6 @@
 
 const DWORD sharedBufferSize = 1024; //4096 * 2048 * 4 * sizeof(char);
 
-int CreateSharedMemory(HANDLE *hMapFile, unsigned char **sharedBuffer, int bufferSize, std::string bufferName);
 int OpenSharedMemory(HANDLE *hMapFile, unsigned char **sharedBuffer, int bufferSize, std::string bufferName);
 void CloseSharedMemory(HANDLE *hMapFile, unsigned char **sharedBuffer);
 int MapSharedMemory(HANDLE *hMapFile, unsigned char **sharedBuffer, int bufferSize);

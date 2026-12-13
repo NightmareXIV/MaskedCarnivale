@@ -80,7 +80,7 @@ stBasicTexture mainRenderTarget = stBasicTexture();
 IDXGIKeyedMutex* SharedBackBufferMutex = nullptr;
 
 HANDLE hMapFile;
-OutputWindowSetup* outputWindowData = new OutputWindowSetup();
+OutputWindowSetup* outputWindowData = nullptr;
 
 bool RegisterOutputClass(HINSTANCE hInstance, std::wstring windClass);
 bool CreateOutputWindow(HINSTANCE hInstance, std::wstring wndClass, std::wstring wndName, bool show, int width, int height);
@@ -165,13 +165,35 @@ std::wstring GetWindowName()
 
 int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPSTR lpCmdLine, _In_ int nShowCmd)
 {
-    int shareMemType = OpenSharedMemory(&hMapFile, (unsigned char**)&outputWindowData, sizeof(OutputWindowSetup), "DebugTextureOutputWindow");
+    const std::string captureId = lpCmdLine;
+    if (captureId.size() != 32 || captureId.find_first_not_of("0123456789abcdef") != std::string::npos)
+        return false;
+
+    int shareMemType = OpenSharedMemory(&hMapFile, (unsigned char**)&outputWindowData, sizeof(OutputWindowSetup), "MaskedCarnivale-" + captureId);
     if (!shareMemType)
         return false;
     if(outputWindowData->width == 0)
         outputWindowData->Reset();
 
-    if (!CreateOutputWindow(hInstance, windowClass, GetWindowName(), true, outputWindowData->width, outputWindowData->height))
+    // Reserve a title before creating the window, even if two clients start together.
+    auto title = GetWindowName();
+    HANDLE titleSlot;
+    for (int i = 1; ; ++i)
+    {
+        auto name = L"Local\\MaskedCarnivale.Output." + std::to_wstring(i);
+        titleSlot = CreateMutexW(nullptr, FALSE, name.c_str());
+        if (!titleSlot)
+            return false;
+        if (GetLastError() != ERROR_ALREADY_EXISTS)
+        {
+            if (i > 1)
+                title += L" (" + std::to_wstring(i) + L")";
+            break;
+        }
+        CloseHandle(titleSlot);
+    }
+
+    if (!CreateOutputWindow(hInstance, windowClass, title, true, outputWindowData->width, outputWindowData->height))
         return false;
     if (!dx11.createDevice())
         return false;
@@ -197,6 +219,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _
 
     outputWindowData->Reset();
     CloseSharedMemory(&hMapFile, (unsigned char**)&outputWindowData);
+    CloseHandle(titleSlot);
 
     return true;
 }
